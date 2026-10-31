@@ -71,6 +71,14 @@ EMBED_COSMETIC = 0x4E8877
 CURRENCY_NAME = "Shiny Rocks"
 RANK_BADGES = ["🥇", "🥈", "🥉"]
 
+# Channel the staff_online_notify webhook posts into (/staff-activity reads it).
+STAFF_ONLINE_CHANNEL_ID = os.environ.get("STAFF_ONLINE_CHANNEL_ID")
+STAFF_ONLINE_CHANNEL_HINT = "staff-is-online"
+STAFF_ONLINE_HISTORY_LIMIT = 5000
+# Matches the code block staff_online_notify() writes: "User ID       : <uuid>".
+_STAFF_USER_ID_RE = re.compile(r"User ID\s*:\s*([0-9a-fA-F-]{36})")
+_STAFF_INGAME_RE = re.compile(r"In-game name\s*:\s*(.+)")
+
 DISCORD_TOKEN = os.environ.get("DISCORD_TOKEN")
 DISCORD_GUILD_ID = os.environ.get("DISCORD_GUILD_ID")
 SUPABASE_URL = os.environ.get("SUPABASE_URL")
@@ -94,6 +102,9 @@ class RoomBot(discord.Client):
         # (Bot -> Privileged Gateway Intents -> Server Members Intent).
         intents = discord.Intents.default()
         intents.members = True
+        # Privileged too: without it the staff-online webhook embeds arrive empty,
+        # so /staff-activity sees nothing. Toggle "Message Content Intent" in the portal.
+        intents.message_content = True
         super().__init__(intents=intents)
         self.tree = app_commands.CommandTree(self)
         self.http_session: aiohttp.ClientSession | None = None
@@ -1835,6 +1846,82 @@ def register_commands(tree: app_commands.CommandTree) -> None:
         await interaction.followup.send(embed=embed)
 
     @tree.command(
+        name="staff-activity",
+        description="Leaderboard of staff by how often they showed up in the staff-online channel.",
+    )
+    @app_commands.describe(
+        days="Only count the last N days (default 30, 0 = all time)",
+        top="How many staff to show (default 10, max 50)",
+    )
+    @app_commands.guild_only()
+    @app_commands.checks.has_role(STAFF_ROLE_NAME)
+    async def staff_activity_command(
+        interaction: discord.Interaction,
+        days: app_commands.Range[int, 0, 3650] = 30,
+        top: app_commands.Range[int, 1, LEADERBOARD_MAX] = LEADERBOARD_DEFAULT,
+    ) -> None:
+        await interaction.response.defer()
+        channel = _staff_online_channel(interaction.guild)
+        if channel is None:
+            await interaction.followup.send(
+                f"Couldn't find the staff-online channel. Set `STAFF_ONLINE_CHANNEL_ID` "
+                f"or name a channel containing `{STAFF_ONLINE_CHANNEL_HINT}`."
+            )
+            return
+        after = datetime.now(timezone.utc) - timedelta(days=days) if days else None
+        # user id -> [pings, newest ping, latest in-game name]
+        stats: dict[str, list] = {}
+        scanned = 0
+        try:
+            async for message in channel.history(
+                limit=STAFF_ONLINE_HISTORY_LIMIT, after=after, oldest_first=False
+            ):
+                scanned += 1
+                for embed in message.embeds:
+                    match = _STAFF_USER_ID_RE.search(embed.description or "")
+                    if not match:
+                        continue
+                    name = _STAFF_INGAME_RE.search(embed.description or "")
+                    entry = stats.setdefault(
+                        match.group(1).lower(),
+                        [0, message.created_at, name.group(1).strip() if name else "?"],
+                    )
+                    entry[0] += 1
+        except discord.Forbidden:
+            await interaction.followup.send(
+                f"I can't read history in {channel.mention}. Give the bot **View Channel** "
+                "and **Read Message History** there."
+            )
+            return
+        if not stats:
+            await interaction.followup.send(
+                f"No staff-online posts found in {channel.mention} "
+                f"({scanned} messages scanned). If that number is above 0, turn on "
+                "**Message Content Intent** in the Discord developer portal."
+            )
+            return
+        ranked = sorted(stats.items(), key=lambda kv: kv[1][0], reverse=True)[:top]
+        lines = []
+        for rank, (uid, (count, last, name)) in enumerate(ranked, start=1):
+            badge = RANK_BADGES[rank - 1] if rank <= len(RANK_BADGES) else f"`#{rank}`"
+            lines.append(
+                f"{badge} **{_clean_room_name(name)}** — {count} "
+                f"time{'s' if count != 1 else ''} · last <t:{int(last.timestamp())}:R>\n"
+                f"　`{uid}`"
+            )
+        window = f"last {days} days" if days else "all time"
+        embed = discord.Embed(
+            title=f"👮 Staff activity — top {len(ranked)} ({window})",
+            description=_joined_lines(lines),
+            color=EMBED_COLOR,
+        )
+        embed.set_footer(
+            text=f"{sum(v[0] for v in stats.values())} sign-ins from {len(stats)} staff "
+            f"· {scanned} messages scanned"
+        )
+        await interaction.followup.send(embed=embed)
+
+    @tree.command(
         name="ticket-panel",
         description="Post the support panel players use to open tickets.",
     )
@@ -2768,6 +2855,20 @@ def _item_label(item_id: str) -> str:
     """An item id plus its catalog display name when we know it."""
     name = display_name_for(item_id)
     return f"`{item_id}` ({name})" if name else f"`{item_id}`"
+
+
+def _staff_online_channel(guild: discord.Guild | None) -> discord.TextChannel | None:
+    """The channel the 'Staff Online' webhook posts into: by ID if configured,
+    otherwise the first text channel whose name contains STAFF_ONLINE_CHANNEL_HINT."""
+    if guild is None:
+        return None
+    if STAFF_ONLINE_CHANNEL_ID:
+        channel = guild.get_channel(int(STAFF_ONLINE_CHANNEL_ID))
+        return channel if isinstance(channel, discord.TextChannel) else None
+    return next(
+        (c for c in guild.text_channels if STAFF_ONLINE_CHANNEL_HINT in c.name.lower()),
+        None,
+    )
 
 
 def _joined_lines(lines: list[str], limit: int = 3900) -> str:
