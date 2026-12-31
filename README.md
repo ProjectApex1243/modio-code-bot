@@ -11,6 +11,7 @@ For the role `Supa Manager` too, on the Monke Roulette server only (its ID is in
 
 - `/lookup`, `/give-cosmetic`, `/remove-cosmetic`, `/ban`, `/unban`. All but `/lookup` are written to `cheat_log` in the database, with who did it.
 - Managers cannot give Staff or Owner, ban staff, or take every cosmetic away at once.
+- One more role, by its ID in `COMMANDS_ONLY` in `access.py`, may use these five commands and does not see tickets.
 - Tickets: a private channel for the player and the managers. Closing one deletes it for good.
 
 Every ten minutes the bot copies the bugs channel (its ID is in `bugs.py`) into the table `bug_reports`, without who wrote what. It needs to see that channel, and Message Content Intent switched on in the developer portal (Bot).

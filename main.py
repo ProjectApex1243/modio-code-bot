@@ -37,7 +37,7 @@ class OwnerOnly(app_commands.CommandTree):
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if access.is_owner(interaction):
             return True
-        if (interaction.data or {}).get("name") in manager_commands.FOR_MANAGERS and access.is_manager(interaction):
+        if (interaction.data or {}).get("name") in manager_commands.FOR_MANAGERS and access.may_command(interaction):
             return True
         if interaction.type is not discord.InteractionType.autocomplete:        # there is no answering that one in words
             await interaction.response.send_message(f"You may not use this. Your user ID is {interaction.user.id}.", ephemeral=True)

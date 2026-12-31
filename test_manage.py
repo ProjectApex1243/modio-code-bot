@@ -97,8 +97,8 @@ async def test_players(p: Players) -> None:
     assert LOG[-1]["p_player"] == ID["a"]
 
 
-def press(bot, user: int, command: str, options: dict | None = None, role: str = "", guild: int = access.HOME, auto: bool = False):
-    roles = [N(name=role)] if role else []
+def press(bot, user: int, command: str, options: dict | None = None, role: str = "", guild: int = access.HOME, auto: bool = False, role_id: int = 1):
+    roles = [N(name=role, id=role_id)] if role else []
     kind = discord.InteractionType.autocomplete if auto else discord.InteractionType.application_command
     return N(user=N(id=user, roles=roles), client=bot, guild_id=guild, guild=N(roles=roles), type=kind, data={"id": "1", "name": command, "type": 1, "options": []},
              response=N(send_message=AsyncMock(), defer=AsyncMock()), followup=N(send=AsyncMock()))
@@ -119,6 +119,10 @@ async def test_access(bot) -> None:
             assert not await let_in(2, c, role="Moderator", auto=auto)
             assert await let_in(2, c, role="supa managers", auto=auto) == manager
             assert not await let_in(2, c, role="Supa Manager", guild=5, auto=auto), "somebody else's server"
+            for only in access.COMMANDS_ONLY:
+                assert await let_in(2, c, role="any name", role_id=only, auto=auto) == manager
+                assert not await let_in(2, c, role="any name", role_id=only, guild=5, auto=auto)
+                assert not access.is_manager(press(bot, 2, c, role="any name", role_id=only)), "no tickets"
 
 
 async def test_commands(bot) -> None:
