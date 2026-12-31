@@ -10,6 +10,7 @@ SUPABASE_URL = "https://tmkvqscicjiisdwguhjk.supabase.co"
 LIVE = "d59c1bbe-5f32-41c7-b6df-7786c3944b92"  # the live game: rows of the test one are left out
 PAGE = 1000  # the most rows Supabase gives at once
 ONLINE = timedelta(minutes=5)  # in a room the game asks the server something every two minutes
+OWN_CODE = "roulette-room-"  # Room.IdFor in the game: a room with a code of its host's own is called by it
 META_KEEPS = 30  # percent
 PRICES = json.loads((Path(__file__).parent / "prices.json").read_text(encoding="utf-8"))
 
@@ -72,6 +73,22 @@ def add_up(purchases: list[dict], owners: set[str], now: datetime) -> dict:
         "yours": total * (100 - META_KEEPS) // 100,
         "best": sorted(((name, n, cents) for name, (n, cents) in items.items()), key=lambda i: -i[2])[:5],
     }
+
+
+def sort_rooms(passes: list[dict], online: list[dict]) -> list[dict]:
+    """Rooms by who is in them, the fullest first. A pass says which room somebody last went into, not that they are still there."""
+    names = {p["player"]: p["username"] for p in online}
+    found: dict[str, list[str]] = {}
+    for p in passes:
+        if p["player"] in names:
+            found.setdefault(p["room"], []).append(names[p["player"]])
+    return sorted(({"code": room.removeprefix(OWN_CODE) if room.startswith(OWN_CODE) else "", "players": sorted(who, key=str.lower)}
+                   for room, who in found.items()), key=lambda r: (-len(r["players"]), r["code"]))
+
+
+async def rooms(http: aiohttp.ClientSession, key: str, now: datetime, url: str = SUPABASE_URL) -> dict:
+    online = await rows(http, key, "players", url, select="player,username", last_seen="gt." + (now - ONLINE).isoformat(), order="player")
+    return {"rooms": sort_rooms(await rows(http, key, "passes", url, select="player,room", order="player"), online)}
 
 
 async def player_stats(http: aiohttp.ClientSession, key: str, now: datetime, url: str = SUPABASE_URL) -> dict:

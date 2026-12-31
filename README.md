@@ -4,6 +4,7 @@ For the owner of the bot's Discord application:
 
 - `/stats`: players online now, played today, new today, headsets with the game, accounts.
 - `/revenue`: what has been sold, an estimate at US prices. Only you see the answer.
+- `/rooms`: which rooms have players in them, who, and the code if the host chose one. Only you see the answer. Somebody who left in the last five minutes can still be listed.
 - `/ticket-panel`: puts the ticket buttons in the channel.
 
 For the role `Supa Manager` too, on the Monke Roulette server only (its ID is in `access.py`):

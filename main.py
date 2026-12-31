@@ -57,6 +57,7 @@ class Bot(discord.Client):
         self.owners = {m.id for m in app.team.members} if app.team else {app.owner.id}
         self.tree.add_command(show_stats)
         self.tree.add_command(show_revenue)
+        self.tree.add_command(show_rooms)
         for command in manager_commands.COMMANDS:
             self.tree.add_command(command)
         self.players = manage.Players(self.http_session, KEY)
@@ -132,6 +133,29 @@ async def show_revenue(interaction: discord.Interaction) -> None:
     if r["unknown"]:
         notes.append(f"{r['unknown']} sales have no price in prices.json and are missing here")
     embed.set_footer(text=". ".join(notes))
+    await interaction.followup.send(embed=embed, ephemeral=True)
+
+
+def room_lines(rooms: list[dict]) -> str:
+    """One paragraph a room, as many as fit in one message."""
+    text = ""
+    for i, room in enumerate(rooms):
+        title = f"Room {discord.utils.escape_markdown(room['code'])}" if room["code"] else "Room without a custom code"
+        block = f"**{title}** ({len(room['players'])})\n" + ", ".join(discord.utils.escape_markdown(p) for p in room["players"]) + "\n\n"
+        if len(text) + len(block) > 4000:       # Discord takes 4096
+            return text + f"And {len(rooms) - i} more rooms"
+        text += block
+    return text or "Nobody is in a room right now."
+
+
+@app_commands.command(name="rooms", description="Which rooms have players in them, and who.")
+@app_commands.guild_only()
+@app_commands.default_permissions(administrator=True)
+async def show_rooms(interaction: discord.Interaction) -> None:
+    if not (r := await ask(interaction, stats.rooms, True)):
+        return
+    embed = discord.Embed(title=f"Rooms: {len(r['rooms'])}", description=room_lines(r["rooms"]), color=RED, timestamp=datetime.now(timezone.utc))
+    embed.set_footer(text="The last room of everyone active in the last 5 minutes. Somebody who just left can still be listed")
     await interaction.followup.send(embed=embed, ephemeral=True)
 
 

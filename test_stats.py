@@ -26,6 +26,11 @@ PLAYERS = [
     player("d", "", ago(days=5), ago(days=5)),
     player("boss", "three", ago(days=9), ago(days=9), "og, owner"),
 ] + [player(f"p{i}", f"h{i}", ago(days=30), ago(days=30)) for i in range(1200)]
+PASSES = [
+    {"player": "b", "room": "roulette-room-DO7"},
+    {"player": "c", "room": "roulette-room-DO7"},   # not seen for an hour
+    {"player": "p1", "room": "x1"},
+]
 SALES = [
     {"player": "a", "sku": "bundle_pet", "paid_at": ago(days=3)},
     {"player": "b", "sku": "chips_500", "paid_at": ago(hours=1)},
@@ -39,7 +44,10 @@ async def main() -> None:
         assert request.headers["apikey"] == "sb_secret_x" and "Authorization" not in request.headers
         q = request.query
         assert q["env"] == "eq." + stats.LIVE
-        found = SALES if request.match_info["name"] == "purchases" else PLAYERS
+        found = {"purchases": SALES, "passes": PASSES, "players": PLAYERS}[request.match_info["name"]]
+        if "last_seen" in q:
+            since = datetime.fromisoformat(q["last_seen"].removeprefix("gt."))
+            found = [p | {"username": p["player"].upper()} for p in found if datetime.fromisoformat(p["last_seen"]) > since]
         if "items" in q:
             found = [p for p in found if "owner" in p["items"]]
         return web.json_response(found[int(q["offset"]):][:int(q["limit"])])
@@ -57,6 +65,10 @@ async def main() -> None:
         r = await stats.revenue(http, "sb_secret_x", NOW, url)
         assert (r["total"], r["today"], r["yours"]) == (299, 199, 209), r
         assert (r["sales"], r["own"], r["unknown"]) == (3, 1, 1), r
+        found = await stats.rooms(http, "sb_secret_x", NOW, url)
+        assert found == {"rooms": [{"code": "DO7", "players": ["B"]}]}, found
+        two = stats.sort_rooms(PASSES + [{"player": "p2", "room": "x1"}], [{"player": p, "username": p} for p in ("b", "p1", "p2")])
+        assert two == [{"code": "", "players": ["p1", "p2"]}, {"code": "DO7", "players": ["b"]}], two
     await runner.cleanup()
     print("ok")
 
