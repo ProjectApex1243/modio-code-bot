@@ -1,9 +1,16 @@
 # Monke Roulette bot
 
+For the owner of the bot's Discord application:
+
 - `/stats`: players online now, played today, new today, headsets with the game, accounts.
 - `/revenue`: what has been sold, an estimate at US prices. Only you see the answer.
+- `/ticket-panel`: puts the ticket buttons in the channel.
 
-Both only work for the owner of the bot's Discord application.
+For the role `Supa Manager` too, on the Monke Roulette server only (its ID is in `access.py`):
+
+- `/lookup`, `/give-cosmetic`, `/remove-cosmetic`, `/ban`, `/unban`. All but `/lookup` are written to `cheat_log` in the database, with who did it.
+- Managers cannot give Staff or Owner, ban staff, or take every cosmetic away at once.
+- Tickets: a private channel for the player and the managers. Closing one deletes it for good.
 
 ## Settings (on Render: Environment)
 
@@ -11,7 +18,10 @@ Both only work for the owner of the bot's Discord application.
 |---|---|
 | `DISCORD_TOKEN` | the bot's token from discord.com/developers |
 | `SUPABASE_SERVICE_ROLE_KEY` | a secret key of the MonkeRoulette project on Supabase (Project Settings, API Keys). It opens the whole database: never put it in this repository |
+| `MANAGER_ROLE_NAME` | only if the role is not called Supa Manager |
 
-New or changed price: `prices.json`, name and US price in cents.
+Invite, also to give it new permissions: https://discord.com/oauth2/authorize?client_id=1588001069353537670&scope=bot+applications.commands&permissions=117776
 
-Test: `python test_stats.py`
+New or changed price: `prices.json`, name and US price in cents. New cosmetic: `cosmetics.json`, once the live server knows it.
+
+Test: `python test_stats.py` and `python test_manage.py`

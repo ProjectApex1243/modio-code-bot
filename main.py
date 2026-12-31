@@ -1,4 +1,4 @@
-"""Monke Roulette's Discord bot: /stats and /revenue, both for the bot's owner only."""
+"""Monke Roulette's Discord bot: numbers for its owner, players and tickets for the managers."""
 
 import logging
 import os
@@ -10,7 +10,11 @@ from aiohttp import web
 from discord import app_commands
 from dotenv import load_dotenv
 
+import access
+import manage
+import manager_commands
 import stats
+import tickets
 
 load_dotenv()
 TOKEN = os.environ.get("DISCORD_TOKEN")
@@ -27,17 +31,21 @@ def dollars(cents: int) -> str:
 
 
 class OwnerOnly(app_commands.CommandTree):
+    """Every command is the owner's, but for those in FOR_MANAGERS."""
+
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        # Not by server role: anybody can be the administrator of a server they add this bot to
-        if interaction.user.id in interaction.client.owners:
+        if access.is_owner(interaction):
             return True
-        await interaction.response.send_message(f"Only the bot's owner can use this. Your user ID is {interaction.user.id}.", ephemeral=True)
+        if (interaction.data or {}).get("name") in manager_commands.FOR_MANAGERS and access.is_manager(interaction):
+            return True
+        if interaction.type is not discord.InteractionType.autocomplete:        # there is no answering that one in words
+            await interaction.response.send_message(f"You may not use this. Your user ID is {interaction.user.id}.", ephemeral=True)
         return False
 
 
 class Bot(discord.Client):
     def __init__(self) -> None:
-        super().__init__(intents=discord.Intents.default())
+        super().__init__(intents=discord.Intents.default(), allowed_mentions=discord.AllowedMentions.none())
         self.tree = OwnerOnly(self)
         self.http_session: aiohttp.ClientSession | None = None
         self.owners: set[int] = set()
@@ -48,6 +56,11 @@ class Bot(discord.Client):
         self.owners = {m.id for m in app.team.members} if app.team else {app.owner.id}
         self.tree.add_command(show_stats)
         self.tree.add_command(show_revenue)
+        for command in manager_commands.COMMANDS:
+            self.tree.add_command(command)
+        self.players = manage.Players(self.http_session, KEY)
+        self.add_view(tickets.Panel())
+        self.add_view(tickets.Close())
         await self.tree.sync()
         # The bot this one replaced put its commands on the server itself, where they would stay beside these
         async for guild in self.fetch_guilds():
