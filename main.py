@@ -11,6 +11,7 @@ from discord import app_commands
 from dotenv import load_dotenv
 
 import access
+import bugs
 import manage
 import manager_commands
 import stats
@@ -61,6 +62,8 @@ class Bot(discord.Client):
         self.players = manage.Players(self.http_session, KEY)
         self.add_view(tickets.Panel())
         self.add_view(tickets.Close())
+        self.copying = bugs.every_ten_minutes(self)     # kept, or it would be thrown away while it runs
+        self.copying.start()
         await self.tree.sync()
         # The bot this one replaced put its commands on the server itself, where they would stay beside these
         async for guild in self.fetch_guilds():

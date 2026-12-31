@@ -23,12 +23,12 @@ class Refused(Exception):
 class Players:
     def __init__(self, http: aiohttp.ClientSession, key: str, url: str = SUPABASE_URL) -> None:
         self.http, self.url = http, url + "/rest/v1/"
-        self.headers = {"apikey": key, "Prefer": "return=representation"}
+        self.headers = {"apikey": key}
         if key.startswith("eyJ"):
             self.headers["Authorization"] = "Bearer " + key
 
-    async def _ask(self, method: str, path: str, params: dict | None = None, body: dict | None = None):
-        async with self.http.request(method, self.url + path, params=params, json=body, headers=self.headers) as answer:
+    async def _ask(self, method: str, path: str, params: dict | None = None, body: dict | None = None, prefer: str = "return=representation"):
+        async with self.http.request(method, self.url + path, params=params, json=body, headers={**self.headers, "Prefer": prefer}) as answer:
             if answer.status >= 300:
                 raise RuntimeError(f"Supabase answered {answer.status} to {method} {path}")
             text = await answer.text()

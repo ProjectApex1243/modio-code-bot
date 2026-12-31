@@ -10,6 +10,7 @@ import discord
 from aiohttp import web
 
 import access
+import bugs
 import main
 import manager_commands as mc
 import tickets
@@ -172,10 +173,35 @@ async def test_tickets(bot) -> None:
     assert tickets.Panel().is_persistent() and tickets.Close().is_persistent()
 
 
+SAVED = []
+
+
+async def reports(request: web.Request) -> web.Response:
+    assert request.headers["Prefer"] == "resolution=merge-duplicates"
+    SAVED.append(await request.json())
+    return web.Response(status=201)
+
+
+async def test_bugs(bot) -> None:
+    async def history(**_):
+        yield N(content="<@123> the table is stuck", attachments=[N(url="u")], created_at=NOW, author="kid")
+        yield N(content="", attachments=[], created_at=NOW)
+
+    def client(channel, on=True):
+        info = N(flags=N(gateway_message_content=False, gateway_message_content_limited=on))
+        return N(get_channel=lambda _: channel, application_info=AsyncMock(return_value=info), players=bot.players)
+    got = await bugs.collect(client(N(history=history)))
+    assert got["error"] == "" and got["reports"] == [{"at": NOW.isoformat(), "text": "@somebody the table is stuck", "files": ["u"]}], got
+    assert "Intent" in (await bugs.collect(client(N(history=history), on=False)))["error"]
+    await bugs.save(bot.players, got)
+    assert SAVED[0]["id"] == 1 and "kid" not in str(SAVED)
+
+
 async def run() -> None:
     app = web.Application()
     app.router.add_route("*", "/rest/v1/players", table)
     app.router.add_post("/rest/v1/rpc/suspect", note)
+    app.router.add_post("/rest/v1/bug_reports", reports)
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, "127.0.0.1", 0)
@@ -191,6 +217,7 @@ async def run() -> None:
         await test_access(bot)
         await test_commands(bot)
         await test_tickets(bot)
+        await test_bugs(bot)
     await runner.cleanup()
     print("ok")
 

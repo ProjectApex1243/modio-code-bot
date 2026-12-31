@@ -12,6 +12,8 @@ For the role `Supa Manager` too, on the Monke Roulette server only (its ID is in
 - Managers cannot give Staff or Owner, ban staff, or take every cosmetic away at once.
 - Tickets: a private channel for the player and the managers. Closing one deletes it for good.
 
+Every ten minutes the bot copies the bugs channel (its ID is in `bugs.py`) into the table `bug_reports`, without who wrote what. It needs to see that channel, and Message Content Intent switched on in the developer portal (Bot).
+
 ## Settings (on Render: Environment)
 
 | Name | What |
