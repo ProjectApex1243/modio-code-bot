@@ -1,7 +1,9 @@
 # Monke Roulette bot
 
-- `/stats`: players online now, played today, new today, headsets with the game, accounts. For everybody.
-- `/revenue`: what has been sold, an estimate at US prices. Only for the owner of the bot's Discord application, and only they see the answer.
+- `/stats`: players online now, played today, new today, headsets with the game, accounts.
+- `/revenue`: what has been sold, an estimate at US prices. Only you see the answer.
+
+Both only work for the owner of the bot's Discord application.
 
 ## Settings (on Render: Environment)
 

@@ -1,4 +1,4 @@
-"""Monke Roulette's Discord bot: /stats for everybody, /revenue for the bot's owner."""
+"""Monke Roulette's Discord bot: /stats and /revenue, both for the bot's owner only."""
 
 import logging
 import os
@@ -26,10 +26,19 @@ def dollars(cents: int) -> str:
     return f"${cents / 100:,.2f}"
 
 
+class OwnerOnly(app_commands.CommandTree):
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        # Not by server role: anybody can be the administrator of a server they add this bot to
+        if interaction.user.id in interaction.client.owners:
+            return True
+        await interaction.response.send_message(f"Only the bot's owner can use this. Your user ID is {interaction.user.id}.", ephemeral=True)
+        return False
+
+
 class Bot(discord.Client):
     def __init__(self) -> None:
         super().__init__(intents=discord.Intents.default())
-        self.tree = app_commands.CommandTree(self)
+        self.tree = OwnerOnly(self)
         self.http_session: aiohttp.ClientSession | None = None
         self.owners: set[int] = set()
 
@@ -73,6 +82,7 @@ async def ask(interaction: discord.Interaction, what, private: bool):
 
 @app_commands.command(name="stats", description="How many are playing Monke Roulette, and how many have it.")
 @app_commands.guild_only()
+@app_commands.default_permissions(administrator=True)
 @app_commands.checks.cooldown(1, 10)
 async def show_stats(interaction: discord.Interaction) -> None:
     if not (n := await ask(interaction, stats.player_stats, False)):
@@ -87,14 +97,10 @@ async def show_stats(interaction: discord.Interaction) -> None:
     await interaction.followup.send(embed=embed)
 
 
-@app_commands.command(name="revenue", description="What the game has earned. Only for the bot's owner.")
+@app_commands.command(name="revenue", description="What the game has earned.")
 @app_commands.guild_only()
 @app_commands.default_permissions(administrator=True)
 async def show_revenue(interaction: discord.Interaction) -> None:
-    # Not by server role: anybody can be the administrator of a server they add this bot to
-    if interaction.user.id not in interaction.client.owners:
-        await interaction.response.send_message("Only the bot's owner can see this.", ephemeral=True)
-        return
     if not (r := await ask(interaction, stats.revenue, True)):
         return
     embed = discord.Embed(title="Monke Roulette revenue", color=RED, timestamp=datetime.now(timezone.utc))
